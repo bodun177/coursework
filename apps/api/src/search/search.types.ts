@@ -26,8 +26,17 @@ export interface SearchProvider {
   ): Promise<readonly SearchResult[]>;
 }
 
+/** Finds pictures on the web for a text query. The pictures are not verified. */
+export interface ImageSearchProvider {
+  /** Absolute http(s) image URLs, best match first. */
+  searchImages(query: string, signal?: AbortSignal): Promise<readonly string[]>;
+}
+
 /** Injection token for the configured SearchProvider. */
 export const SEARCH_PROVIDER = Symbol('SEARCH_PROVIDER');
+
+/** Injection token for the configured ImageSearchProvider. */
+export const IMAGE_SEARCH_PROVIDER = Symbol('IMAGE_SEARCH_PROVIDER');
 
 export class SearchError extends Error {
   override readonly name = 'SearchError';

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  type ImageSearchProvider,
   type SearchOptions,
   type SearchProvider,
   type SearchResult,
@@ -23,6 +24,23 @@ const responseSchema = z.object({
     }),
   ),
 });
+
+const IMAGE_SEARCH_RESULTS = 1;
+const MAX_IMAGES = 5;
+
+const imagesResponseSchema = z.object({
+  images: z.array(z.unknown()).optional(),
+});
+
+/** Only plain web addresses: never javascript:, data: or relative paths. */
+function isWebUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 const STATUS_MESSAGES: Readonly<Record<number, string>> = {
   401: 'Tavily rejected the API key',
@@ -61,7 +79,9 @@ function buildBody(query: string, maxResults: number, options: SearchOptions) {
   };
 }
 
-export class TavilySearchProvider implements SearchProvider {
+export class TavilySearchProvider
+  implements SearchProvider, ImageSearchProvider
+{
   constructor(
     private readonly apiKey: string,
     private readonly fetchFn: typeof fetch = fetch,
@@ -75,19 +95,8 @@ export class TavilySearchProvider implements SearchProvider {
     const maxResults = options.maxResults ?? DEFAULT_MAX_RESULTS;
     validate(query, maxResults);
 
-    const response = await this.send(
-      buildBody(query, maxResults, options),
-      signal,
-    );
-    if (!response.ok) {
-      const message =
-        STATUS_MESSAGES[response.status] ??
-        `Tavily request failed with status ${response.status}`;
-      throw new SearchError(message, response.status);
-    }
-
     const parsed = responseSchema.safeParse(
-      await response.json().catch(() => null),
+      await this.post(buildBody(query, maxResults, options), signal),
     );
     if (!parsed.success) {
       throw new SearchError(
@@ -102,6 +111,42 @@ export class TavilySearchProvider implements SearchProvider {
       score: item.score,
       ...(item.raw_content ? { rawContent: item.raw_content } : {}),
     }));
+  }
+
+  async searchImages(
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<readonly string[]> {
+    validate(query, IMAGE_SEARCH_RESULTS);
+
+    const parsed = imagesResponseSchema.safeParse(
+      await this.post(
+        { ...buildBody(query, IMAGE_SEARCH_RESULTS, {}), include_images: true },
+        signal,
+      ),
+    );
+    if (!parsed.success) {
+      throw new SearchError(
+        'Tavily returned a response with an unexpected shape',
+      );
+    }
+
+    return (parsed.data.images ?? [])
+      .filter((image): image is string => typeof image === 'string')
+      .filter(isWebUrl)
+      .slice(0, MAX_IMAGES);
+  }
+
+  /** Sends one request and returns the decoded JSON body, or throws a SearchError. */
+  private async post(body: unknown, signal?: AbortSignal): Promise<unknown> {
+    const response = await this.send(body, signal);
+    if (!response.ok) {
+      const message =
+        STATUS_MESSAGES[response.status] ??
+        `Tavily request failed with status ${response.status}`;
+      throw new SearchError(message, response.status);
+    }
+    return response.json().catch(() => null);
   }
 
   private async send(body: unknown, signal?: AbortSignal): Promise<Response> {
@@ -124,12 +169,20 @@ export class TavilySearchProvider implements SearchProvider {
 }
 
 /** Used when TAVILY_API_KEY is not set: the app starts, but searching explains why it cannot. */
-export class UnconfiguredSearchProvider implements SearchProvider {
+export class UnconfiguredSearchProvider
+  implements SearchProvider, ImageSearchProvider
+{
   search(_query: string): Promise<readonly SearchResult[]> {
-    return Promise.reject(
-      new SearchError(
-        'Web search is not configured: set TAVILY_API_KEY in .env',
-      ),
+    return Promise.reject(this.notConfigured());
+  }
+
+  searchImages(_query: string): Promise<readonly string[]> {
+    return Promise.reject(this.notConfigured());
+  }
+
+  private notConfigured(): SearchError {
+    return new SearchError(
+      'Web search is not configured: set TAVILY_API_KEY in .env',
     );
   }
 }
