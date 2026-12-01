@@ -8,10 +8,17 @@ const sourceSchema = z.object({
   snippet: z.string(),
 })
 
+const catalogCheckSchema = z.object({
+  status: z.enum(['fits', 'does_not_fit', 'not_in_catalog', 'unchecked']),
+  detail: z.string().optional(),
+})
+
 const candidateSchema = z.object({
   partNumber: z.string(),
   kind: z.enum(['oem', 'analog']),
   brand: z.string().optional(),
+  // Optional so an older server that has no catalog check still works.
+  catalog: catalogCheckSchema.optional(),
   verification: z.object({
     status: z.enum(['confirmed', 'single_source', 'unverified']),
     sources: z.array(sourceSchema),
@@ -31,6 +38,7 @@ const outcomeSchema = z.object({
 
 export type Candidate = z.infer<typeof candidateSchema>
 export type VerificationStatus = Candidate['verification']['status']
+export type CatalogStatus = z.infer<typeof catalogCheckSchema>['status']
 export type LookupOutcome = z.infer<typeof outcomeSchema>
 
 export interface LookupRequest {
@@ -43,6 +51,8 @@ export interface LookupRequest {
     readonly powerKw?: number
   }
   readonly part: string
+  /** The catalog id of the chosen modification; lets the server check candidates in TecDoc. */
+  readonly vehicleId?: number
 }
 
 /** An error whose message is safe and clear enough to show to the seller. */

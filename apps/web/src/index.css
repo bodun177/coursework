@@ -291,6 +291,19 @@ body {
   color: var(--ink);
 }
 
+.card__catalog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  margin: 8px 0 0;
+}
+
+.card__catalog-detail {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
 .card__reason {
   margin: 8px 0 0;
   font-size: 0.9rem;

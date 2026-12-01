@@ -34,6 +34,7 @@ function fakeCatalog(overrides: Partial<CatalogSource> = {}): CatalogSource {
         fitsVehicle: true,
       },
     ],
+    findArticlesByNumber: async () => [],
     listProducts: async () => [],
     listVehicleArticles: async () => [],
     ...overrides,

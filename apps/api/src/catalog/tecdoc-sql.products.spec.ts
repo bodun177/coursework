@@ -12,7 +12,10 @@ class FakeExecutor implements SqlExecutor {
 
   constructor(private readonly rules: readonly [string, readonly SqlRow[]][]) {}
 
-  async query(sql: string, params: readonly unknown[] = []): Promise<readonly SqlRow[]> {
+  async query(
+    sql: string,
+    params: readonly unknown[] = [],
+  ): Promise<readonly SqlRow[]> {
     this.calls.push({ sql, params });
     const rule = this.rules.find(([needle]) => sql.includes(needle));
     return rule ? rule[1] : [];
@@ -26,7 +29,12 @@ describe('TecDocSqlSource.listProducts', () => {
         'FROM article_links',
         [
           { id: '7', name: 'Масляный фильтр', grp: 'Смазывание', n: '40' },
-          { id: 281, name: 'Тормозные колодки', grp: 'Тормозная система', n: 25 },
+          {
+            id: 281,
+            name: 'Тормозные колодки',
+            grp: 'Тормозная система',
+            n: 25,
+          },
         ],
       ],
     ]);
@@ -35,14 +43,21 @@ describe('TecDocSqlSource.listProducts', () => {
 
     expect(products).toEqual([
       { id: 7, name: 'Масляный фильтр', group: 'Смазывание', articleCount: 40 },
-      { id: 281, name: 'Тормозные колодки', group: 'Тормозная система', articleCount: 25 },
+      {
+        id: 281,
+        name: 'Тормозные колодки',
+        group: 'Тормозная система',
+        articleCount: 25,
+      },
     ]);
     expect(executor.calls[0].params).toEqual([4618]);
     expect(executor.calls[0].sql).toContain('linkagetypeid = 2');
   });
 
   it('returns an empty list when the vehicle has no linked products', async () => {
-    const products = await new TecDocSqlSource(new FakeExecutor([])).listProducts(1);
+    const products = await new TecDocSqlSource(
+      new FakeExecutor([]),
+    ).listProducts(1);
 
     expect(products).toEqual([]);
   });
@@ -60,18 +75,38 @@ describe('TecDocSqlSource.listVehicleArticles', () => {
       [
         'FROM article_oe',
         [
-          { supplierid: 4, datasupplierarticlenumber: 'W 940/44', OENbr: '028 115 561 E' },
-          { supplierid: 4, datasupplierarticlenumber: 'W 940/44', OENbr: '028115561E' },
-          { supplierid: 4, datasupplierarticlenumber: 'W 940/44', OENbr: '028 115 561 G' },
+          {
+            supplierid: 4,
+            datasupplierarticlenumber: 'W 940/44',
+            OENbr: '028 115 561 E',
+          },
+          {
+            supplierid: 4,
+            datasupplierarticlenumber: 'W 940/44',
+            OENbr: '028115561E',
+          },
+          {
+            supplierid: 4,
+            datasupplierarticlenumber: 'W 940/44',
+            OENbr: '028 115 561 G',
+          },
         ],
       ],
     ]);
 
-    const articles = await new TecDocSqlSource(executor).listVehicleArticles(4618, 7);
+    const articles = await new TecDocSqlSource(executor).listVehicleArticles(
+      4618,
+      7,
+    );
 
     expect(executor.calls[0].params).toEqual([4618, 7]);
     expect(articles).toEqual([
-      { supplierId: 30, supplier: 'BOSCH', articleNumber: '0 451 103 346', oeNumbers: [] },
+      {
+        supplierId: 30,
+        supplier: 'BOSCH',
+        articleNumber: '0 451 103 346',
+        oeNumbers: [],
+      },
       {
         supplierId: 4,
         supplier: 'MANN-FILTER',
@@ -92,7 +127,10 @@ describe('TecDocSqlSource.listVehicleArticles', () => {
       ['FROM article_oe', oeRows],
     ]);
 
-    const [article] = await new TecDocSqlSource(executor).listVehicleArticles(4618, 7);
+    const [article] = await new TecDocSqlSource(executor).listVehicleArticles(
+      4618,
+      7,
+    );
 
     expect(article.oeNumbers).toHaveLength(5);
   });
@@ -100,16 +138,24 @@ describe('TecDocSqlSource.listVehicleArticles', () => {
   it('skips the OE query when there are no articles', async () => {
     const executor = new FakeExecutor([]);
 
-    const articles = await new TecDocSqlSource(executor).listVehicleArticles(4618, 7);
+    const articles = await new TecDocSqlSource(executor).listVehicleArticles(
+      4618,
+      7,
+    );
 
     expect(articles).toEqual([]);
     expect(executor.calls).toHaveLength(1);
   });
 
   it('removes duplicate articles', async () => {
-    const executor = new FakeExecutor([['FROM article_links', [ARTICLES[0], ARTICLES[0]]]]);
+    const executor = new FakeExecutor([
+      ['FROM article_links', [ARTICLES[0], ARTICLES[0]]],
+    ]);
 
-    const articles = await new TecDocSqlSource(executor).listVehicleArticles(4618, 7);
+    const articles = await new TecDocSqlSource(executor).listVehicleArticles(
+      4618,
+      7,
+    );
 
     expect(articles).toHaveLength(1);
   });

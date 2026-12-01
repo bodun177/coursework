@@ -21,4 +21,5 @@ export const lookupRequestSchema = z.object({
     powerKw: z.number().positive().max(MAX_POWER_KW).optional(),
   }),
   part: z.string().trim().min(2).max(120),
+  vehicleId: z.number().int().positive().optional(),
 });

@@ -1,4 +1,4 @@
-import type { Candidate, VerificationStatus } from '../api/lookup'
+import type { Candidate, CatalogStatus, VerificationStatus } from '../api/lookup'
 import { safeHttpUrl } from '../lib/safe-url'
 
 type Props = {
@@ -28,6 +28,31 @@ function engineNote({ verification }: Candidate): string | null {
   return engineWasChecked ? 'Двигун не підтверджено' : null
 }
 
+const CATALOG_LABELS: Record<Exclude<CatalogStatus, 'unchecked'>, string> = {
+  fits: 'Є в каталозі для цього авто',
+  does_not_fit: 'У каталозі, але не для цього авто',
+  not_in_catalog: 'Немає в каталозі',
+}
+
+const CATALOG_CLASSES: Record<Exclude<CatalogStatus, 'unchecked'>, string> = {
+  fits: 'confirmed',
+  does_not_fit: 'unverified',
+  not_in_catalog: 'single_source',
+}
+
+/** What the TecDoc catalog says about this number, when the vehicle was chosen from it. */
+function CatalogNote({ check }: { check: Candidate['catalog'] }) {
+  if (check === undefined || check.status === 'unchecked') return null
+  return (
+    <p className="card__catalog">
+      <span className={`badge badge--${CATALOG_CLASSES[check.status]}`}>
+        {CATALOG_LABELS[check.status]}
+      </span>
+      {check.detail ? <span className="card__catalog-detail">{check.detail}</span> : null}
+    </p>
+  )
+}
+
 export function CandidateCard({ candidate }: Props) {
   const { partNumber, kind, brand, verification } = candidate
   const engine = engineNote(candidate)
@@ -47,6 +72,8 @@ export function CandidateCard({ candidate }: Props) {
         {brand ? <span>{brand}</span> : null}
         {engine ? <span className="card__engine">{engine}</span> : null}
       </p>
+
+      <CatalogNote check={candidate.catalog} />
 
       <p className="card__reason">{verification.reason}</p>
 

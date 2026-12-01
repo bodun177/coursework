@@ -3,7 +3,10 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { CATALOG_SOURCE, type CatalogSource } from '../src/catalog/catalog.types.js';
+import {
+  CATALOG_SOURCE,
+  type CatalogSource,
+} from '../src/catalog/catalog.types.js';
 import { APP_CONFIG } from '../src/config/config.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { TEST_CONFIG } from './support/test-config.js';
@@ -14,25 +17,37 @@ function fakeCatalog(overrides: Partial<CatalogSource> = {}): CatalogSource {
     listModels: async () => [],
     listVehicles: async () => [],
     findArticlesByOe: async () => [],
+    findArticlesByNumber: async () => [],
     listProducts: async () => [
       { id: 7, name: 'Масляный фильтр', group: 'Смазывание', articleCount: 40 },
     ],
     listVehicleArticles: async () => [
-      { supplierId: 30, supplier: 'BOSCH', articleNumber: '0 451 103 346', oeNumbers: ['028 115 561 E'] },
+      {
+        supplierId: 30,
+        supplier: 'BOSCH',
+        articleNumber: '0 451 103 346',
+        oeNumbers: ['028 115 561 E'],
+      },
     ],
     ...overrides,
   };
 }
 
-async function createApp(catalog: CatalogSource): Promise<INestApplication<App>> {
-  const moduleRef: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+async function createApp(
+  catalog: CatalogSource,
+): Promise<INestApplication<App>> {
+  const moduleRef: TestingModule = await Test.createTestingModule({
+    imports: [AppModule],
+  })
     .overrideProvider(APP_CONFIG)
     .useValue(TEST_CONFIG)
     .overrideProvider(CATALOG_SOURCE)
     .useValue(catalog)
     .compile();
 
-  const app = configureApp(moduleRef.createNestApplication<INestApplication<App>>());
+  const app = configureApp(
+    moduleRef.createNestApplication<INestApplication<App>>(),
+  );
   await app.init();
   return app;
 }
@@ -50,7 +65,9 @@ describe('catalog product endpoints (e2e)', () => {
     ]);
     app = await createApp(fakeCatalog({ listProducts }));
 
-    const response = await request(app.getHttpServer()).get('/api/catalog/products?vehicleId=4618');
+    const response = await request(app.getHttpServer()).get(
+      '/api/catalog/products?vehicleId=4618',
+    );
 
     expect(response.status).toBe(200);
     expect(response.body[0]).toMatchObject({ id: 7, group: 'Смазывание' });
@@ -59,7 +76,12 @@ describe('catalog product endpoints (e2e)', () => {
 
   it('lists the parts of a product that fit the vehicle', async () => {
     const listVehicleArticles = vi.fn(async () => [
-      { supplierId: 30, supplier: 'BOSCH', articleNumber: '0 451 103 346', oeNumbers: [] },
+      {
+        supplierId: 30,
+        supplier: 'BOSCH',
+        articleNumber: '0 451 103 346',
+        oeNumbers: [],
+      },
     ]);
     app = await createApp(fakeCatalog({ listVehicleArticles }));
 

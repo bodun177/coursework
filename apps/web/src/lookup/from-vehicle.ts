@@ -33,5 +33,6 @@ export function requestFromVehicle(
       ...(vehicle.powerKw === undefined ? {} : { powerKw: vehicle.powerKw }),
     },
     part: text,
+    vehicleId: vehicle.id,
   }
 }

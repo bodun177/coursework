@@ -18,7 +18,10 @@ import {
   TOOLS,
   WEB_SEARCH_TOOL,
 } from './agent-prompt.js';
+import type { CatalogSource } from '../catalog/catalog.types.js';
+import { checkCandidateInCatalog } from './catalog-check.js';
 import type {
+  CatalogStatus,
   LookupCandidate,
   LookupOutcome,
   LookupRequest,
@@ -39,6 +42,21 @@ const STATUS_ORDER: Readonly<Record<VerificationStatus, number>> = {
   single_source: 1,
   unverified: 2,
 };
+
+/** A number the catalog links to the vehicle beats everything; one it rules out goes last. */
+const CATALOG_ORDER: Readonly<Record<CatalogStatus, number>> = {
+  fits: 0,
+  unchecked: 1,
+  not_in_catalog: 1,
+  does_not_fit: 2,
+};
+
+function compareCandidates(left: LookupCandidate, right: LookupCandidate): number {
+  return (
+    CATALOG_ORDER[left.catalog.status] - CATALOG_ORDER[right.catalog.status] ||
+    STATUS_ORDER[left.verification.status] - STATUS_ORDER[right.verification.status]
+  );
+}
 
 const searchArgsSchema = z.object({ query: z.string().trim().min(1) });
 const submitArgsSchema = z.object({
@@ -119,6 +137,7 @@ export class PartsLookupAgent {
     private readonly llm: LlmProvider,
     private readonly search: SearchProvider,
     limits: Partial<AgentLimits> = {},
+    private readonly catalog?: CatalogSource,
   ) {
     this.limits = { ...DEFAULT_LIMITS, ...limits };
   }
@@ -141,7 +160,7 @@ export class PartsLookupAgent {
     };
 
     const note = await this.runLoop(state, signal);
-    return this.buildOutcome(request, state, note);
+    return await this.buildOutcome(request, state, note);
   }
 
   /** Runs model steps until the model submits, stops, or the step limit is hit. */
@@ -232,27 +251,31 @@ export class PartsLookupAgent {
     return 'Candidates received.';
   }
 
-  private buildOutcome(
+  private async buildOutcome(
     request: LookupRequest,
     state: RunState,
     note: string | undefined,
-  ): LookupOutcome {
-    const candidates: LookupCandidate[] = mergeDuplicates(state.submitted ?? [])
-      .map((candidate) => ({
-        partNumber: candidate.partNumber,
-        kind: candidate.kind,
-        ...(candidate.brand ? { brand: candidate.brand } : {}),
-        verification: verifyCandidate(
-          candidate.partNumber,
-          request.vehicle,
-          state.pages,
-        ),
-      }))
-      .sort(
-        (left, right) =>
-          STATUS_ORDER[left.verification.status] -
-          STATUS_ORDER[right.verification.status],
-      );
+  ): Promise<LookupOutcome> {
+    const candidates: LookupCandidate[] = await Promise.all(
+      mergeDuplicates(state.submitted ?? []).map(
+        async (candidate): Promise<LookupCandidate> => ({
+          partNumber: candidate.partNumber,
+          kind: candidate.kind,
+          ...(candidate.brand ? { brand: candidate.brand } : {}),
+          verification: verifyCandidate(
+            candidate.partNumber,
+            request.vehicle,
+            state.pages,
+          ),
+          catalog: await checkCandidateInCatalog(
+            candidate.partNumber,
+            request.vehicleId,
+            this.catalog,
+          ),
+        }),
+      ),
+    );
+    candidates.sort(compareCandidates);
 
     return {
       candidates,

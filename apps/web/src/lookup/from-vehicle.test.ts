@@ -27,6 +27,7 @@ describe('requestFromVehicle', () => {
         powerKw: 66,
       },
       part: 'оливний фільтр',
+      vehicleId: 4618,
     })
   })
 

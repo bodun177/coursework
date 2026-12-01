@@ -57,6 +57,11 @@ export interface CatalogSource {
     oeNumber: string,
     vehicleId?: number,
   ): Promise<readonly ArticleMatch[]>;
+  /** Catalog articles whose own number matches (spaces and dashes ignored). */
+  findArticlesByNumber(
+    articleNumber: string,
+    vehicleId?: number,
+  ): Promise<readonly ArticleMatch[]>;
   /** Every kind of part the catalog has for this vehicle, grouped by assembly group. */
   listProducts(vehicleId: number): Promise<readonly CatalogProduct[]>;
   /** The articles of one kind of part that are linked to exactly this vehicle. */

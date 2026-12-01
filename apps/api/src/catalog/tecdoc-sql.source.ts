@@ -16,6 +16,7 @@ import type { SqlExecutor, SqlRow } from './sql-executor.js';
 
 const MAX_VEHICLES = 500;
 const MAX_ARTICLES = 300;
+const MAX_NUMBER_MATCHES = 50;
 const MAX_OE_ROWS = 3000;
 const MAX_OE_PER_ARTICLE = 5;
 
@@ -200,7 +201,33 @@ export class TecDocSqlSource implements CatalogSource {
        ORDER BY s.description, o.datasupplierarticlenumber LIMIT ${MAX_ARTICLES}`,
       [normalized],
     );
-    const articles = dedupeArticles(rows);
+    return this.markFit(dedupeArticles(rows), vehicleId);
+  }
+
+  async findArticlesByNumber(
+    articleNumber: string,
+    vehicleId?: number,
+  ): Promise<readonly ArticleMatch[]> {
+    const normalized = normalizePartNumber(articleNumber);
+    if (normalized.length < MIN_PART_NUMBER_LENGTH) return [];
+
+    // FoundString holds the article number without spaces or punctuation, and is indexed.
+    const rows = await this.executor.query(
+      `SELECT DISTINCT a.supplierId AS supplierid, s.description AS supplier,
+              a.DataSupplierArticleNumber AS article
+       FROM articles a JOIN suppliers s ON s.id = a.supplierId
+       WHERE a.FoundString = ?
+       ORDER BY s.description, a.DataSupplierArticleNumber LIMIT ${MAX_NUMBER_MATCHES}`,
+      [normalized],
+    );
+    return this.markFit(dedupeArticles(rows), vehicleId);
+  }
+
+  /** Sets `fitsVehicle` on each article; leaves it null when no vehicle was given. */
+  private async markFit(
+    articles: readonly ArticleMatch[],
+    vehicleId: number | undefined,
+  ): Promise<readonly ArticleMatch[]> {
     if (vehicleId === undefined || articles.length === 0) return articles;
 
     const fitting = await this.fittingArticleKeys(articles, vehicleId);
@@ -341,6 +368,13 @@ export class UnconfiguredCatalogSource implements CatalogSource {
 
   findArticlesByOe(
     _oeNumber: string,
+    _vehicleId?: number,
+  ): Promise<readonly ArticleMatch[]> {
+    return Promise.reject(this.unavailable());
+  }
+
+  findArticlesByNumber(
+    _articleNumber: string,
     _vehicleId?: number,
   ): Promise<readonly ArticleMatch[]> {
     return Promise.reject(this.unavailable());

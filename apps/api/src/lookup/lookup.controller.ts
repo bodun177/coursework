@@ -8,6 +8,10 @@ import {
   Post,
 } from '@nestjs/common';
 import { PartsLookupAgent } from '../agent/parts-lookup.agent.js';
+import {
+  CATALOG_SOURCE,
+  type CatalogSource,
+} from '../catalog/catalog.types.js';
 import type { LookupOutcome } from '../agent/lookup.types.js';
 import { type LlmProvider, LLM_PROVIDER, LlmError } from '../llm/llm.types.js';
 import {
@@ -23,6 +27,7 @@ export class LookupController {
   constructor(
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
     @Inject(SEARCH_PROVIDER) private readonly search: SearchProvider,
+    @Inject(CATALOG_SOURCE) private readonly catalog: CatalogSource,
   ) {}
 
   @Post()
@@ -36,9 +41,12 @@ export class LookupController {
     }
 
     try {
-      return await new PartsLookupAgent(this.llm, this.search).lookup(
-        parsed.data,
-      );
+      return await new PartsLookupAgent(
+        this.llm,
+        this.search,
+        {},
+        this.catalog,
+      ).lookup(parsed.data);
     } catch (error: unknown) {
       if (error instanceof LlmError) {
         this.logger.error(`AI service failed: ${error.message}`);
