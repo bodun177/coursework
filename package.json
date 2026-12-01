@@ -1,0 +1,20 @@
+{
+  "name": "parts-finder",
+  "private": true,
+  "description": "AI-assisted auto parts lookup tool for parts sellers",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev -w @parts/api",
+    "dev:web": "npm run dev -w @parts/web",
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces",
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
