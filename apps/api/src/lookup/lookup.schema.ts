@@ -23,3 +23,9 @@ export const lookupRequestSchema = z.object({
   part: z.string().trim().min(2).max(120),
   vehicleId: z.number().int().positive().optional(),
 });
+
+/** Request body of POST /api/lookup/catalog: the database step alone, so a vehicle is required. */
+export const catalogLookupRequestSchema = z.object({
+  vehicleId: z.number().int().positive(),
+  part: z.string().trim().min(2).max(120),
+});

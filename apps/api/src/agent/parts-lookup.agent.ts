@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { ChatMessage, LlmProvider, ToolCall } from '../llm/llm.types.js';
+import { LlmError } from '../llm/llm.types.js';
+import { type CatalogLookupResult, lookupInCatalog } from './catalog-lookup.js';
 import {
   SearchError,
   type SearchProvider,
@@ -32,7 +34,14 @@ export interface AgentLimits {
   readonly maxSearches: number;
 }
 
-const DEFAULT_LIMITS: AgentLimits = { maxSteps: 6, maxSearches: 6 };
+/**
+ * There must be steps to spare after the last search, or a model that uses every search
+ * could never hand in what it found (the steps were once equal to the searches).
+ */
+const DEFAULT_LIMITS: AgentLimits = { maxSteps: 8, maxSearches: 5 };
+
+/** Offered alone once the searches are used up, so the model can only finish. */
+const SUBMIT_ONLY = TOOLS.filter((tool) => tool.name === SUBMIT_TOOL);
 const MAX_CANDIDATES = 10;
 /** How much of each page is shown to the model; verification always uses the full text. */
 const EXCERPT_LENGTH = 1500;
@@ -101,6 +110,39 @@ function parseArguments<T>(
   }
 }
 
+/**
+ * One entry per number. A number the catalog lists stays confirmed by the catalog; when the
+ * web also read it on a page, the page evidence is attached and it counts as found by both.
+ * Numbers only the web found are added as they are.
+ */
+function mergeWithCatalog(
+  web: readonly LookupCandidate[],
+  catalog: readonly LookupCandidate[],
+): LookupCandidate[] {
+  const byNumber = new Map(
+    catalog.map((candidate) => [
+      normalizePartNumber(candidate.partNumber),
+      candidate,
+    ]),
+  );
+  const webOnly: LookupCandidate[] = [];
+
+  for (const candidate of web) {
+    const key = normalizePartNumber(candidate.partNumber);
+    const listed = byNumber.get(key);
+    if (listed === undefined) {
+      webOnly.push(candidate);
+    } else if (candidate.verification.status !== 'unverified') {
+      byNumber.set(key, {
+        ...listed,
+        origin: 'both',
+        verification: candidate.verification,
+      });
+    }
+  }
+  return [...byNumber.values(), ...webOnly];
+}
+
 function formatSearchResults(results: readonly SearchResult[]): string {
   if (results.length === 0) return 'No results.';
   return results
@@ -150,10 +192,12 @@ export class PartsLookupAgent {
     request: LookupRequest,
     signal?: AbortSignal,
   ): Promise<LookupOutcome> {
+    // The catalog is asked first: it is fast, free and exact for the chosen vehicle.
+    const known = await this.askCatalog(request);
     const state: RunState = {
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: buildUserMessage(request) },
+        { role: 'user', content: buildUserMessage(request, known) },
       ],
       pages: [],
       submitted: null,
@@ -163,8 +207,38 @@ export class PartsLookupAgent {
       completionTokens: 0,
     };
 
-    const note = await this.runLoop(state, signal);
-    return await this.buildOutcome(request, state, note);
+    const note = await this.searchWebKeepingCatalog(state, known, signal);
+    return await this.buildOutcome(request, state, note, known);
+  }
+
+  /** Null when no vehicle was chosen from the catalog, so there is nothing to ask. */
+  private askCatalog(
+    request: LookupRequest,
+  ): Promise<CatalogLookupResult | null> {
+    if (request.vehicleId === undefined || this.catalog === undefined) {
+      return Promise.resolve(null);
+    }
+    return lookupInCatalog(this.catalog, request.vehicleId, request.part);
+  }
+
+  /**
+   * Runs the web search. If the AI service fails after the catalog already found numbers,
+   * those numbers are still shown, with a note, instead of the whole lookup failing.
+   */
+  private async searchWebKeepingCatalog(
+    state: RunState,
+    known: CatalogLookupResult | null,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
+    try {
+      return await this.runLoop(state, signal);
+    } catch (error: unknown) {
+      const hasCatalogResults = (known?.candidates.length ?? 0) > 0;
+      if (error instanceof LlmError && hasCatalogResults) {
+        return 'Пошук в інтернеті не вдався: сервіс ШІ недоступний. Показано лише дані каталогу';
+      }
+      throw error;
+    }
   }
 
   /** Runs model steps until the model submits, stops, or the step limit is hit. */
@@ -175,7 +249,7 @@ export class PartsLookupAgent {
     while (state.stepsUsed < this.limits.maxSteps) {
       state.stepsUsed += 1;
       const response = await this.llm.chat(
-        { messages: [...state.messages], tools: TOOLS },
+        { messages: [...state.messages], tools: this.toolsFor(state) },
         signal,
       );
       state.promptTokens += response.usage.promptTokens;
@@ -202,6 +276,20 @@ export class PartsLookupAgent {
       if (state.submitted !== null) return undefined;
     }
     return 'Досягнуто ліміт кроків агента, результат неповний';
+  }
+
+  private toolsFor(state: RunState): typeof TOOLS {
+    return state.searchesUsed >= this.limits.maxSearches ? SUBMIT_ONLY : TOOLS;
+  }
+
+  /** Lets the model see its budget, so it plans to submit before it runs out. */
+  private withBudget(text: string, state: RunState): string {
+    const left = Math.max(0, this.limits.maxSearches - state.searchesUsed);
+    const budget =
+      left === 0
+        ? '0 searches left: submit your candidates now.'
+        : `${left} ${left === 1 ? 'search' : 'searches'} left.`;
+    return `${text}\n\n[${budget}]`;
   }
 
   private async runTool(
@@ -239,7 +327,7 @@ export class PartsLookupAgent {
           text: item.rawContent ?? item.content,
         });
       }
-      return formatSearchResults(results);
+      return this.withBudget(formatSearchResults(results), state);
     } catch (error: unknown) {
       if (error instanceof SearchError)
         return `Search failed: ${error.message}`;
@@ -259,13 +347,15 @@ export class PartsLookupAgent {
     request: LookupRequest,
     state: RunState,
     note: string | undefined,
+    known: CatalogLookupResult | null,
   ): Promise<LookupOutcome> {
-    const candidates: LookupCandidate[] = await Promise.all(
+    const webCandidates: LookupCandidate[] = await Promise.all(
       mergeDuplicates(state.submitted ?? []).map(
         async (candidate): Promise<LookupCandidate> => ({
           partNumber: candidate.partNumber,
           kind: candidate.kind,
           ...(candidate.brand ? { brand: candidate.brand } : {}),
+          origin: 'web',
           verification: verifyCandidate(
             candidate.partNumber,
             request.vehicle,
@@ -279,9 +369,13 @@ export class PartsLookupAgent {
         }),
       ),
     );
+    const candidates = mergeWithCatalog(webCandidates, known?.candidates ?? []);
     candidates.sort(compareCandidates);
 
     return {
+      ...(known === null
+        ? {}
+        : { catalog: { status: known.status, products: known.products } }),
       candidates,
       completed: state.submitted !== null,
       ...(note ? { note } : {}),

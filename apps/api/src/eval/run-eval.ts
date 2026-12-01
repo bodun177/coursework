@@ -163,10 +163,14 @@ async function main(): Promise<void> {
           const run: EvalRun = {
             label,
             completed: outcome.completed,
-            candidates: outcome.candidates.map((c) => ({
-              web: c.verification.status,
-              catalog: c.catalog.status,
-            })),
+            // Numbers only the catalog listed carry no web evidence: counting them would
+            // inflate exactly what this measures, how far the web can be trusted.
+            candidates: outcome.candidates
+              .filter((c) => c.origin !== 'catalog')
+              .map((c) => ({
+                web: c.verification.status,
+                catalog: c.catalog.status,
+              })),
             searches: outcome.searchesUsed,
             tokens: outcome.tokens.prompt + outcome.tokens.completion,
             ms: Date.now() - started,
