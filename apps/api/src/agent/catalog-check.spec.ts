@@ -20,7 +20,10 @@ function catalogWith(
 ) {
   const findArticlesByOe = vi.fn(byOe);
   const findArticlesByNumber = vi.fn(byNumber);
-  const catalog = { findArticlesByOe, findArticlesByNumber } as unknown as CatalogSource;
+  const catalog = {
+    findArticlesByOe,
+    findArticlesByNumber,
+  } as unknown as CatalogSource;
   return { catalog, findArticlesByOe, findArticlesByNumber };
 }
 
@@ -62,7 +65,10 @@ describe('checkCandidateInCatalog', () => {
   });
 
   it('passes the vehicle to both lookups', async () => {
-    const { catalog, findArticlesByOe, findArticlesByNumber } = catalogWith(none, none);
+    const { catalog, findArticlesByOe, findArticlesByNumber } = catalogWith(
+      none,
+      none,
+    );
 
     await checkCandidateInCatalog('028115561E', 4618, catalog);
 
@@ -78,7 +84,9 @@ describe('checkCandidateInCatalog', () => {
       async () => [FITTING],
     );
 
-    expect((await checkCandidateInCatalog('0451103346', 4618, catalog)).status).toBe('fits');
+    expect(
+      (await checkCandidateInCatalog('0451103346', 4618, catalog)).status,
+    ).toBe('fits');
   });
 
   it('reports "unchecked" when both lookups fail', async () => {
@@ -93,10 +101,17 @@ describe('checkCandidateInCatalog', () => {
   });
 
   it('reports "unchecked" without touching the catalog when no vehicle was chosen', async () => {
-    const { catalog, findArticlesByOe, findArticlesByNumber } = catalogWith(none, none);
+    const { catalog, findArticlesByOe, findArticlesByNumber } = catalogWith(
+      none,
+      none,
+    );
 
-    expect((await checkCandidateInCatalog('028115561E', undefined, catalog)).status).toBe('unchecked');
-    expect((await checkCandidateInCatalog('028115561E', 4618, undefined)).status).toBe('unchecked');
+    expect(
+      (await checkCandidateInCatalog('028115561E', undefined, catalog)).status,
+    ).toBe('unchecked');
+    expect(
+      (await checkCandidateInCatalog('028115561E', 4618, undefined)).status,
+    ).toBe('unchecked');
     expect(findArticlesByOe).not.toHaveBeenCalled();
     expect(findArticlesByNumber).not.toHaveBeenCalled();
   });

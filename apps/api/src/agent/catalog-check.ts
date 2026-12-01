@@ -10,7 +10,10 @@ function uniqueArticles(articles: readonly ArticleMatch[]): ArticleMatch[] {
   for (const article of articles) {
     const key = `${article.supplierId}|${article.articleNumber}`;
     const existing = seen.get(key);
-    if (existing === undefined || (article.fitsVehicle === true && existing.fitsVehicle !== true)) {
+    if (
+      existing === undefined ||
+      (article.fitsVehicle === true && existing.fitsVehicle !== true)
+    ) {
       seen.set(key, article);
     }
   }
@@ -22,7 +25,10 @@ function listFitting(fitting: readonly ArticleMatch[]): string {
     .slice(0, MAX_LISTED_ARTICLES)
     .map((article) => `${article.supplier} ${article.articleNumber}`)
     .join(', ');
-  const more = fitting.length > MAX_LISTED_ARTICLES ? ` та ще ${fitting.length - MAX_LISTED_ARTICLES}` : '';
+  const more =
+    fitting.length > MAX_LISTED_ARTICLES
+      ? ` та ще ${fitting.length - MAX_LISTED_ARTICLES}`
+      : '';
   return `У каталозі для цього авто: ${shown}${more}`;
 }
 
@@ -44,7 +50,9 @@ export async function checkCandidateInCatalog(
   ]);
 
   const articles = uniqueArticles(
-    results.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])),
+    results.flatMap((result) =>
+      result.status === 'fulfilled' ? result.value : [],
+    ),
   );
   const anyFailed = results.some((result) => result.status === 'rejected');
 
@@ -54,10 +62,12 @@ export async function checkCandidateInCatalog(
   }
 
   const fitting = articles.filter((article) => article.fitsVehicle === true);
-  if (fitting.length > 0) return { status: 'fits', detail: listFitting(fitting) };
+  if (fitting.length > 0)
+    return { status: 'fits', detail: listFitting(fitting) };
 
   return {
     status: 'does_not_fit',
-    detail: 'Номер є в каталозі, але жоден артикул не привʼязаний до цього авто',
+    detail:
+      'Номер є в каталозі, але жоден артикул не привʼязаний до цього авто',
   };
 }

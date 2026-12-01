@@ -51,10 +51,14 @@ const CATALOG_ORDER: Readonly<Record<CatalogStatus, number>> = {
   does_not_fit: 2,
 };
 
-function compareCandidates(left: LookupCandidate, right: LookupCandidate): number {
+function compareCandidates(
+  left: LookupCandidate,
+  right: LookupCandidate,
+): number {
   return (
     CATALOG_ORDER[left.catalog.status] - CATALOG_ORDER[right.catalog.status] ||
-    STATUS_ORDER[left.verification.status] - STATUS_ORDER[right.verification.status]
+    STATUS_ORDER[left.verification.status] -
+      STATUS_ORDER[right.verification.status]
   );
 }
 

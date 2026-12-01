@@ -27,10 +27,7 @@ export type CandidateKind = 'oem' | 'analog';
  * unchecked      - no vehicle was chosen, or the catalog could not be asked
  */
 export type CatalogStatus =
-  | 'fits'
-  | 'does_not_fit'
-  | 'not_in_catalog'
-  | 'unchecked';
+  'fits' | 'does_not_fit' | 'not_in_catalog' | 'unchecked';
 
 export interface CatalogCheck {
   readonly status: CatalogStatus;

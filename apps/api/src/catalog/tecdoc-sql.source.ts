@@ -273,7 +273,7 @@ export class TecDocSqlSource implements CatalogSource {
     const articles = dedupeArticles(rows);
     if (articles.length === 0) return [];
 
-    const oeNumbers = await this.oeNumbersOf(articles);
+    const oeNumbers = await this.oeNumbersOf(articles, vehicleId);
     return articles.map(({ supplierId, supplier, articleNumber }) => ({
       supplierId,
       supplier,
@@ -282,18 +282,26 @@ export class TecDocSqlSource implements CatalogSource {
     }));
   }
 
-  /** Up to a few distinct OE numbers per article, to show which originals it replaces. */
+  /**
+   * Up to a few distinct OE numbers per article, to show which originals it replaces.
+   * Numbers of the vehicle's own make come first, so the seller sees e.g. the VAG number
+   * for an Audi instead of an unrelated brand's.
+   */
   private async oeNumbersOf(
     articles: readonly ArticleMatch[],
+    vehicleId: number,
   ): Promise<Map<string, string[]>> {
     const pairs = articles.map(() => '(?, ?)').join(', ');
-    const params = articles.flatMap((article) => [
-      article.supplierId,
-      article.articleNumber,
-    ]);
+    const params = [
+      ...articles.flatMap((article) => [article.supplierId, article.articleNumber]),
+      vehicleId,
+    ];
     const rows = await this.executor.query(
       `SELECT supplierid, datasupplierarticlenumber, OENbr FROM article_oe
        WHERE (supplierid, datasupplierarticlenumber) IN (${pairs})
+       ORDER BY (manufacturerId = (
+         SELECT m.manufacturerid FROM passanger_cars c
+         JOIN models m ON m.id = c.modelid WHERE c.id = ?)) DESC
        LIMIT ${MAX_OE_ROWS}`,
       params,
     );

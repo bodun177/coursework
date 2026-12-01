@@ -1,5 +1,10 @@
 import type { ArticleMatch, CatalogSource } from '../catalog/catalog.types.js';
-import type { ChatRequest, ChatResponse, LlmProvider, ToolCall } from '../llm/llm.types.js';
+import type {
+  ChatRequest,
+  ChatResponse,
+  LlmProvider,
+  ToolCall,
+} from '../llm/llm.types.js';
 import type { SearchProvider, SearchResult } from '../search/search.types.js';
 import { PartsLookupAgent } from './parts-lookup.agent.js';
 import type { LookupRequest } from './lookup.types.js';
@@ -60,7 +65,12 @@ function llmFor(candidates: unknown[]): ScriptedLlm {
 }
 
 function article(fits: boolean): ArticleMatch {
-  return { supplierId: 30, supplier: 'BOSCH', articleNumber: '0 451 103 346', fitsVehicle: fits };
+  return {
+    supplierId: 30,
+    supplier: 'BOSCH',
+    articleNumber: '0 451 103 346',
+    fitsVehicle: fits,
+  };
 }
 
 function catalog(byOe: Record<string, ArticleMatch[]>): CatalogSource {
@@ -72,39 +82,59 @@ function catalog(byOe: Record<string, ArticleMatch[]>): CatalogSource {
 
 describe('PartsLookupAgent with a catalog', () => {
   it('checks every candidate against the catalog for the chosen vehicle', async () => {
-    const source = catalog({ [GOOD]: [article(true)], [WEB_ONLY]: [article(false)] });
+    const source = catalog({
+      [GOOD]: [article(true)],
+      [WEB_ONLY]: [article(false)],
+    });
     const llm = llmFor([
       { partNumber: GOOD, kind: 'oem' },
       { partNumber: WEB_ONLY, kind: 'oem' },
     ]);
 
-    const outcome = await new PartsLookupAgent(llm, SEARCH, {}, source).lookup(REQUEST);
+    const outcome = await new PartsLookupAgent(llm, SEARCH, {}, source).lookup(
+      REQUEST,
+    );
 
     const byNumber = Object.fromEntries(
-      outcome.candidates.map((candidate) => [candidate.partNumber, candidate.catalog.status]),
+      outcome.candidates.map((candidate) => [
+        candidate.partNumber,
+        candidate.catalog.status,
+      ]),
     );
     expect(byNumber).toEqual({ [GOOD]: 'fits', [WEB_ONLY]: 'does_not_fit' });
   });
 
   it('puts candidates that fit the vehicle in the catalog first', async () => {
-    const source = catalog({ [GOOD]: [article(true)], [WEB_ONLY]: [article(false)] });
+    const source = catalog({
+      [GOOD]: [article(true)],
+      [WEB_ONLY]: [article(false)],
+    });
     const llm = llmFor([
       { partNumber: WEB_ONLY, kind: 'oem' },
       { partNumber: GOOD, kind: 'oem' },
     ]);
 
-    const outcome = await new PartsLookupAgent(llm, SEARCH, {}, source).lookup(REQUEST);
+    const outcome = await new PartsLookupAgent(llm, SEARCH, {}, source).lookup(
+      REQUEST,
+    );
 
-    expect(outcome.candidates.map((candidate) => candidate.partNumber)).toEqual([GOOD, WEB_ONLY]);
+    expect(outcome.candidates.map((candidate) => candidate.partNumber)).toEqual(
+      [GOOD, WEB_ONLY],
+    );
   });
 
   it('leaves candidates unchecked and does not query the catalog when no vehicle was chosen', async () => {
     const findArticlesByOe = vi.fn(async () => [article(true)]);
-    const source = { findArticlesByOe, findArticlesByNumber: vi.fn() } as unknown as CatalogSource;
+    const source = {
+      findArticlesByOe,
+      findArticlesByNumber: vi.fn(),
+    } as unknown as CatalogSource;
     const llm = llmFor([{ partNumber: GOOD, kind: 'oem' }]);
     const { vehicleId: _omitted, ...withoutVehicleId } = REQUEST;
 
-    const outcome = await new PartsLookupAgent(llm, SEARCH, {}, source).lookup(withoutVehicleId);
+    const outcome = await new PartsLookupAgent(llm, SEARCH, {}, source).lookup(
+      withoutVehicleId,
+    );
 
     expect(outcome.candidates[0].catalog.status).toBe('unchecked');
     expect(findArticlesByOe).not.toHaveBeenCalled();
@@ -129,7 +159,9 @@ describe('PartsLookupAgent with a catalog', () => {
     } as unknown as CatalogSource;
     const llm = llmFor([{ partNumber: GOOD, kind: 'oem' }]);
 
-    const outcome = await new PartsLookupAgent(llm, SEARCH, {}, broken).lookup(REQUEST);
+    const outcome = await new PartsLookupAgent(llm, SEARCH, {}, broken).lookup(
+      REQUEST,
+    );
 
     expect(outcome.completed).toBe(true);
     expect(outcome.candidates[0].catalog.status).toBe('unchecked');
