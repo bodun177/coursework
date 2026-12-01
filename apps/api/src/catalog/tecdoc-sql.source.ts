@@ -6,14 +6,18 @@ import {
   type ArticleMatch,
   type CatalogMake,
   type CatalogModel,
+  type CatalogProduct,
   type CatalogSource,
   type CatalogVehicle,
+  type VehicleArticle,
   CatalogUnavailableError,
 } from './catalog.types.js';
 import type { SqlExecutor, SqlRow } from './sql-executor.js';
 
 const MAX_VEHICLES = 500;
 const MAX_ARTICLES = 300;
+const MAX_OE_ROWS = 3000;
+const MAX_OE_PER_ARTICLE = 5;
 
 const ATTRIBUTE_TYPES = [
   'Power',
@@ -208,6 +212,80 @@ export class TecDocSqlSource implements CatalogSource {
     }));
   }
 
+  async listProducts(vehicleId: number): Promise<readonly CatalogProduct[]> {
+    const rows = await this.executor.query(
+      `SELECT l.productid AS id, p.description AS name,
+              p.assemblygroupdescription AS grp,
+              COUNT(DISTINCT l.supplierid, l.datasupplierarticlenumber) AS n
+       FROM article_links l JOIN prd p ON p.id = l.productid
+       WHERE l.linkageid = ? AND l.linkagetypeid = 2
+       GROUP BY l.productid, p.description, p.assemblygroupdescription
+       ORDER BY p.assemblygroupdescription, p.description`,
+      [vehicleId],
+    );
+    return rows.map((row) => ({
+      id: toNumber(row.id),
+      name: toText(row.name),
+      group: toText(row.grp),
+      articleCount: toNumber(row.n),
+    }));
+  }
+
+  async listVehicleArticles(
+    vehicleId: number,
+    productId: number,
+  ): Promise<readonly VehicleArticle[]> {
+    const rows = await this.executor.query(
+      `SELECT DISTINCT l.supplierid, s.description AS supplier,
+              l.datasupplierarticlenumber AS article
+       FROM article_links l JOIN suppliers s ON s.id = l.supplierid
+       WHERE l.linkageid = ? AND l.linkagetypeid = 2 AND l.productid = ?
+       ORDER BY s.description, l.datasupplierarticlenumber LIMIT ${MAX_ARTICLES}`,
+      [vehicleId, productId],
+    );
+    const articles = dedupeArticles(rows);
+    if (articles.length === 0) return [];
+
+    const oeNumbers = await this.oeNumbersOf(articles);
+    return articles.map(({ supplierId, supplier, articleNumber }) => ({
+      supplierId,
+      supplier,
+      articleNumber,
+      oeNumbers: oeNumbers.get(`${supplierId}|${articleNumber}`) ?? [],
+    }));
+  }
+
+  /** Up to a few distinct OE numbers per article, to show which originals it replaces. */
+  private async oeNumbersOf(
+    articles: readonly ArticleMatch[],
+  ): Promise<Map<string, string[]>> {
+    const pairs = articles.map(() => '(?, ?)').join(', ');
+    const params = articles.flatMap((article) => [
+      article.supplierId,
+      article.articleNumber,
+    ]);
+    const rows = await this.executor.query(
+      `SELECT supplierid, datasupplierarticlenumber, OENbr FROM article_oe
+       WHERE (supplierid, datasupplierarticlenumber) IN (${pairs})
+       LIMIT ${MAX_OE_ROWS}`,
+      params,
+    );
+
+    const grouped = new Map<string, string[]>();
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const key = `${toNumber(row.supplierid)}|${toText(row.datasupplierarticlenumber)}`;
+      const oe = toText(row.OENbr);
+      const normalized = `${key}|${normalizePartNumber(oe)}`;
+      const list = grouped.get(key) ?? [];
+      if (seen.has(normalized) || list.length >= MAX_OE_PER_ARTICLE) continue;
+      seen.add(normalized);
+      list.push(oe);
+      grouped.set(key, list);
+    }
+    return grouped;
+  }
+
   private async loadMakes(): Promise<readonly CatalogMake[]> {
     const rows = await this.executor.query(
       `SELECT id, description FROM manufacturers
@@ -265,6 +343,17 @@ export class UnconfiguredCatalogSource implements CatalogSource {
     _oeNumber: string,
     _vehicleId?: number,
   ): Promise<readonly ArticleMatch[]> {
+    return Promise.reject(this.unavailable());
+  }
+
+  listProducts(_vehicleId: number): Promise<readonly CatalogProduct[]> {
+    return Promise.reject(this.unavailable());
+  }
+
+  listVehicleArticles(
+    _vehicleId: number,
+    _productId: number,
+  ): Promise<readonly VehicleArticle[]> {
     return Promise.reject(this.unavailable());
   }
 

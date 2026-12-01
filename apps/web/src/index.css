@@ -506,3 +506,144 @@ body {
 .oe__item .badge {
   margin-left: auto;
 }
+
+/* Parts browser */
+.parts {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.parts h2 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.parts__hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.parts__search {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.parts__search input {
+  width: 100%;
+  padding: 9px 10px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.parts__search input:focus-visible,
+.group-box__head:focus-visible,
+.product:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.parts__groups {
+  display: grid;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.group-box {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.group-box__head,
+.product {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.group-box__head {
+  font-weight: 700;
+}
+
+.group-box__head:hover,
+.product:hover {
+  background: #eef6f6;
+}
+
+.group-box__count,
+.product__count {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.group-box__items {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.product {
+  font-size: 0.9rem;
+}
+
+.parts__result h3 {
+  margin: 4px 0 8px;
+  font-size: 1rem;
+}
+
+.parts__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.part__number {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.part__oe {
+  flex-basis: 100%;
+  font-size: 0.78rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

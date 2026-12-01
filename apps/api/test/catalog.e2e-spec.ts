@@ -34,6 +34,8 @@ function fakeCatalog(overrides: Partial<CatalogSource> = {}): CatalogSource {
         fitsVehicle: true,
       },
     ],
+    listProducts: async () => [],
+    listVehicleArticles: async () => [],
     ...overrides,
   };
 }

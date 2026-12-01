@@ -32,6 +32,23 @@ export interface ArticleMatch {
   readonly fitsVehicle: boolean | null;
 }
 
+/** A kind of part (e.g. "Масляный фильтр") that has articles for a given vehicle. */
+export interface CatalogProduct {
+  readonly id: number;
+  readonly name: string;
+  /** The assembly group the product belongs to (e.g. "Смазывание"). */
+  readonly group: string;
+  readonly articleCount: number;
+}
+
+/** An article linked to a specific vehicle, with some of the OE numbers it replaces. */
+export interface VehicleArticle {
+  readonly supplierId: number;
+  readonly supplier: string;
+  readonly articleNumber: string;
+  readonly oeNumbers: readonly string[];
+}
+
 export interface CatalogSource {
   listMakes(): Promise<readonly CatalogMake[]>;
   listModels(makeId: number): Promise<readonly CatalogModel[]>;
@@ -40,6 +57,13 @@ export interface CatalogSource {
     oeNumber: string,
     vehicleId?: number,
   ): Promise<readonly ArticleMatch[]>;
+  /** Every kind of part the catalog has for this vehicle, grouped by assembly group. */
+  listProducts(vehicleId: number): Promise<readonly CatalogProduct[]>;
+  /** The articles of one kind of part that are linked to exactly this vehicle. */
+  listVehicleArticles(
+    vehicleId: number,
+    productId: number,
+  ): Promise<readonly VehicleArticle[]>;
 }
 
 /** Injection token for the configured CatalogSource. */

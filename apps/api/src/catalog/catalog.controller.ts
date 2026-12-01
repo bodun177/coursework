@@ -13,8 +13,10 @@ import {
   type ArticleMatch,
   type CatalogMake,
   type CatalogModel,
+  type CatalogProduct,
   type CatalogSource,
   type CatalogVehicle,
+  type VehicleArticle,
   CATALOG_SOURCE,
   CatalogUnavailableError,
 } from './catalog.types.js';
@@ -57,6 +59,24 @@ export class CatalogController {
   ): Promise<readonly CatalogVehicle[]> {
     const id = parseQuery(idSchema, modelId, 'modelId');
     return this.guard(() => this.catalog.listVehicles(id));
+  }
+
+  @Get('products')
+  products(
+    @Query('vehicleId') vehicleId: unknown,
+  ): Promise<readonly CatalogProduct[]> {
+    const id = parseQuery(idSchema, vehicleId, 'vehicleId');
+    return this.guard(() => this.catalog.listProducts(id));
+  }
+
+  @Get('parts')
+  parts(
+    @Query('vehicleId') vehicleId: unknown,
+    @Query('productId') productId: unknown,
+  ): Promise<readonly VehicleArticle[]> {
+    const vehicle = parseQuery(idSchema, vehicleId, 'vehicleId');
+    const product = parseQuery(idSchema, productId, 'productId');
+    return this.guard(() => this.catalog.listVehicleArticles(vehicle, product));
   }
 
   @Get('articles')

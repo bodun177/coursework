@@ -23,6 +23,22 @@ const articleSchema = z.object({
   fitsVehicle: z.boolean().nullable(),
 })
 
+const productSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  group: z.string(),
+  articleCount: z.number(),
+})
+
+const partSchema = z.object({
+  supplierId: z.number(),
+  supplier: z.string(),
+  articleNumber: z.string(),
+  oeNumbers: z.array(z.string()),
+})
+
+export type CatalogProduct = z.infer<typeof productSchema>
+export type CatalogPart = z.infer<typeof partSchema>
 export type CatalogMake = z.infer<typeof makeSchema>
 export type CatalogModel = z.infer<typeof modelSchema>
 export type CatalogVehicle = z.infer<typeof vehicleSchema>
@@ -82,6 +98,22 @@ export function fetchModels(makeId: number, signal?: AbortSignal): Promise<Catal
 
 export function fetchVehicles(modelId: number, signal?: AbortSignal): Promise<CatalogVehicle[]> {
   return getList(`/api/catalog/vehicles?modelId=${modelId}`, vehicleSchema, signal)
+}
+
+export function fetchProducts(vehicleId: number, signal?: AbortSignal): Promise<CatalogProduct[]> {
+  return getList(`/api/catalog/products?vehicleId=${vehicleId}`, productSchema, signal)
+}
+
+export function fetchParts(
+  vehicleId: number,
+  productId: number,
+  signal?: AbortSignal,
+): Promise<CatalogPart[]> {
+  return getList(
+    `/api/catalog/parts?vehicleId=${vehicleId}&productId=${productId}`,
+    partSchema,
+    signal,
+  )
 }
 
 export function fetchArticles(

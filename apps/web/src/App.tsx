@@ -4,6 +4,7 @@ import type { VehicleSelection } from './api/catalog'
 import { LookupError, requestLookup, type LookupRequest } from './api/lookup'
 import { LookupForm } from './components/LookupForm'
 import { OeAnalogs } from './components/OeAnalogs'
+import { PartBrowser } from './components/PartBrowser'
 import { ResultsPanel, type LookupState } from './components/ResultsPanel'
 import { VehiclePicker } from './components/VehiclePicker'
 
@@ -82,6 +83,7 @@ function App() {
         </aside>
 
         <div className="app__results">
+          {catalogDown ? null : <PartBrowser selection={selection} />}
           {catalogDown ? null : <OeAnalogs selection={selection} />}
           <section aria-label="Результати пошуку ШІ">
             <ResultsPanel state={lookup} />
