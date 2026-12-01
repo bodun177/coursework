@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   CatalogError,
   fetchMakes,
@@ -9,7 +9,10 @@ import {
   type VehicleSelection,
 } from '../api/catalog'
 import {
+  aliasesOf,
   groupModels,
+  matchBrand,
+  matchFamily,
   mergeMakes,
   type Generation,
   type ModelEntry,
@@ -79,7 +82,11 @@ export function VehiclePicker({ onSelect, onUnavailable }: Props) {
   const [entries, setEntries] = useState<ModelEntry[]>([])
   const [vehicles, setVehicles] = useState<CatalogVehicle[]>([])
   const [brandKey, setBrandKey] = useState('')
+  const [brandText, setBrandText] = useState('')
   const [familyKey, setFamilyKey] = useState('')
+  const [familyText, setFamilyText] = useState('')
+  const brandListId = useId()
+  const modelListId = useId()
   const [generationKey, setGenerationKey] = useState('')
   const [vehicleId, setVehicleId] = useState<number | null>(null)
   const [filter, setFilter] = useState('')
@@ -171,6 +178,22 @@ export function VehiclePicker({ onSelect, onUnavailable }: Props) {
     setLoading(false)
   }
 
+  // The fields are free text with suggestions: a brand or model is chosen only when the
+  // typed text is a whole name (any letter case), so half-typed words never trigger loads.
+  const handleBrandText = (text: string) => {
+    setBrandText(text)
+    const nextKey = matchBrand(brands, text)?.key ?? ''
+    if (nextKey === brandKey) return
+    setFamilyText('')
+    handleBrand(nextKey)
+  }
+
+  const handleFamilyText = (text: string) => {
+    setFamilyText(text)
+    const nextKey = matchFamily(families, text)?.key ?? ''
+    if (nextKey !== familyKey) handleFamily(nextKey)
+  }
+
   const handleGeneration = (item: Generation) => {
     clearBelow('generation')
     setGenerationKey(item.key)
@@ -192,28 +215,46 @@ export function VehiclePicker({ onSelect, onUnavailable }: Props) {
 
       <label className="picker__field">
         Марка авто
-        <select value={brandKey} onChange={(event) => handleBrand(event.target.value)}>
-          <option value="">Оберіть марку</option>
-          {brands.map((brand) => (
-            <option key={brand.key} value={brand.key}>
-              {brand.name}
-            </option>
-          ))}
-        </select>
+        <input
+          type="text"
+          list={brandListId}
+          autoComplete="off"
+          placeholder="Введіть або оберіть марку"
+          value={brandText}
+          onChange={(event) => handleBrandText(event.target.value)}
+        />
       </label>
+      <datalist id={brandListId}>
+        {brands.map((brand) => (
+          <option key={brand.key} value={brand.name} label={aliasesOf(brand)[0]} />
+        ))}
+      </datalist>
+      {brandText.trim() !== '' && brandKey === '' && brands.length > 0 ? (
+        <p className="picker__hint">Такої марки немає в каталозі. Оберіть одну з підказок.</p>
+      ) : null}
 
       {families.length > 0 ? (
-        <label className="picker__field">
-          Модель авто
-          <select value={familyKey} onChange={(event) => handleFamily(event.target.value)}>
-            <option value="">Оберіть модель</option>
+        <>
+          <label className="picker__field">
+            Модель авто
+            <input
+              type="text"
+              list={modelListId}
+              autoComplete="off"
+              placeholder="Введіть або оберіть модель"
+              value={familyText}
+              onChange={(event) => handleFamilyText(event.target.value)}
+            />
+          </label>
+          <datalist id={modelListId}>
             {families.map((item) => (
-              <option key={item.key} value={item.key}>
-                {item.name}
-              </option>
+              <option key={item.key} value={item.name} />
             ))}
-          </select>
-        </label>
+          </datalist>
+          {familyText.trim() !== '' && familyKey === '' ? (
+            <p className="picker__hint">Такої моделі немає. Оберіть одну з підказок.</p>
+          ) : null}
+        </>
       ) : null}
 
       {family ? (

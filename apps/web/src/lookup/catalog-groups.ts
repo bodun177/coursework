@@ -89,6 +89,38 @@ export function mergeMakes(makes: readonly CatalogMake[]): Brand[] {
   return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** TecDoc abbreviates some brands; sellers type, or look for, the full name. Keyed by brand key. */
+const BRAND_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  VW: ['Volkswagen', 'Фольксваген'],
+}
+
+/** Other names a seller may know the brand by, shown next to the catalog name. */
+export function aliasesOf(brand: Brand): readonly string[] {
+  return BRAND_ALIASES[brand.key] ?? []
+}
+
+/** Upper-case letters and digits only, so "Land-Rover", "land rover" and "LANDROVER" agree. */
+function compact(text: string): string {
+  return text.toUpperCase().replace(/[^\p{L}\p{N}]/gu, '')
+}
+
+/** The brand whose whole name (or alias) was typed. A half-typed name matches nothing. */
+export function matchBrand(brands: readonly Brand[], text: string): Brand | undefined {
+  const typed = compact(text)
+  if (typed === '') return undefined
+  return brands.find(
+    (brand) =>
+      compact(brand.name) === typed || aliasesOf(brand).some((alias) => compact(alias) === typed),
+  )
+}
+
+/** The model family whose whole name was typed, ignoring case, spaces and punctuation. */
+export function matchFamily(families: readonly ModelFamily[], text: string): ModelFamily | undefined {
+  const typed = compact(text)
+  if (typed === '') return undefined
+  return families.find((family) => compact(family.name) === typed)
+}
+
 function cleanCode(raw: string): string {
   return raw
     .split(',')

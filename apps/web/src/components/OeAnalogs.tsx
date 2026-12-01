@@ -5,6 +5,7 @@ import {
   type CatalogArticle,
   type VehicleSelection,
 } from '../api/catalog'
+import { PartPhoto } from './PartPhoto'
 
 type Props = {
   selection: VehicleSelection | null
@@ -107,6 +108,7 @@ export function OeAnalogs({ selection }: Props) {
         <ul className="oe__list">
           {sorted.map((article) => (
             <li key={`${article.supplierId}|${article.articleNumber}`} className="oe__item">
+              <PartPhoto brand={article.supplier} partNumber={article.articleNumber} />
               <strong>{article.supplier}</strong>
               <span className="oe__number">{article.articleNumber}</span>
               <FitBadge fits={article.fitsVehicle} />

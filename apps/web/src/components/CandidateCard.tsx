@@ -1,5 +1,6 @@
-import type { Candidate, CatalogStatus, VerificationStatus } from '../api/lookup'
+import type { Candidate, CandidateOrigin, CatalogStatus, VerificationStatus } from '../api/lookup'
 import { safeHttpUrl } from '../lib/safe-url'
+import { PartPhoto } from './PartPhoto'
 
 type Props = {
   candidate: Candidate
@@ -15,6 +16,12 @@ const STATUS_ICONS: Record<VerificationStatus, string> = {
   confirmed: '✓',
   single_source: '!',
   unverified: '✕',
+}
+
+const ORIGIN_LABELS: Record<CandidateOrigin, string> = {
+  catalog: 'З каталогу TecDoc',
+  web: 'З інтернету',
+  both: 'Каталог і інтернет',
 }
 
 const KIND_LABELS: Record<Candidate['kind'], string> = {
@@ -55,12 +62,17 @@ function CatalogNote({ check }: { check: Candidate['catalog'] }) {
 
 export function CandidateCard({ candidate }: Props) {
   const { partNumber, kind, brand, verification } = candidate
+  // An older server does not say where a number came from: it can only have been the web.
+  const origin = candidate.origin ?? 'web'
   const engine = engineNote(candidate)
 
   return (
     <article className={`card card--${verification.status}`}>
       <header className="card__head">
-        <span className="card__number">{partNumber}</span>
+        <span className="card__id">
+          {brand ? <PartPhoto brand={brand} partNumber={partNumber} /> : null}
+          <span className="card__number">{partNumber}</span>
+        </span>
         <span className={`badge badge--${verification.status}`}>
           <span aria-hidden="true">{STATUS_ICONS[verification.status]}</span>
           <span>{STATUS_LABELS[verification.status]}</span>
@@ -68,6 +80,7 @@ export function CandidateCard({ candidate }: Props) {
       </header>
 
       <p className="card__meta">
+        <span className={`card__origin card__origin--${origin}`}>{ORIGIN_LABELS[origin]}</span>
         <span>{KIND_LABELS[kind]}</span>
         {brand ? <span>{brand}</span> : null}
         {engine ? <span className="card__engine">{engine}</span> : null}

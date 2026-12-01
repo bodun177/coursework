@@ -8,6 +8,7 @@ import {
   type VehicleSelection,
 } from '../api/catalog'
 import { matchesStems, toSearchStems } from '../lookup/search-text'
+import { PartPhoto } from './PartPhoto'
 
 type Props = {
   selection: VehicleSelection | null
@@ -43,6 +44,7 @@ function groupProducts(products: readonly CatalogProduct[]): [string, CatalogPro
 function PartRow({ part }: { part: CatalogPart }) {
   return (
     <li className="part">
+      <PartPhoto brand={part.supplier} partNumber={part.articleNumber} />
       <strong>{part.supplier}</strong>
       <span className="part__number">{part.articleNumber}</span>
       {part.oeNumbers.length > 0 ? (

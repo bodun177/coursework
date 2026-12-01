@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VehicleSelection } from '../api/catalog'
+import { clearPartImageCache } from '../api/part-image'
 import { PartBrowser } from './PartBrowser'
 
 const SELECTION: VehicleSelection = {
@@ -36,6 +37,10 @@ function mockCatalog(overrides: Record<string, () => Response> = {}) {
 }
 
 describe('PartBrowser', () => {
+  beforeEach(() => {
+    clearPartImageCache()
+  })
+
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -101,8 +106,27 @@ describe('PartBrowser', () => {
     expect(await screen.findByText('0 451 103 346')).toBeInTheDocument()
     expect(screen.getByText('W 940/44')).toBeInTheDocument()
     expect(screen.getByText(/028 115 561 E/)).toBeInTheDocument()
-    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/catalog/parts?vehicleId=4618&productId=7')
+    const catalogCalls = fetchMock.mock.calls
+      .map(([url]) => url)
+      .filter((url) => url.startsWith('/api/catalog'))
+    expect(catalogCalls.at(-1)).toBe('/api/catalog/parts?vehicleId=4618&productId=7')
     expect(screen.getByRole('heading', { name: /Масляный фильтр/ })).toBeInTheDocument()
+  })
+
+  it('shows an approximate photo next to the number of an article', async () => {
+    mockCatalog({
+      '/api/part-image?brand=BOSCH&number=0%20451%20103%20346': () =>
+        Response.json({ images: ['https://img.example.com/bosch.jpg'] }),
+    })
+    const user = userEvent.setup()
+    render(<PartBrowser selection={SELECTION} />)
+    await user.type(await screen.findByLabelText('Пошук запчастини'), 'масл')
+
+    await user.click(screen.getByRole('button', { name: /Масляный фильтр/ }))
+
+    const photo = await screen.findByRole('img', { name: /BOSCH 0 451 103 346/ })
+    expect(photo).toHaveAttribute('src', 'https://img.example.com/bosch.jpg')
+    expect(photo.closest('li')).toHaveTextContent('0 451 103 346')
   })
 
   it('says so when a product has no articles for this vehicle', async () => {
