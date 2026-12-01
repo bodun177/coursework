@@ -5,9 +5,15 @@ import { VehiclePicker } from './VehiclePicker'
 
 const MAKES = [
   { id: 5, name: 'AUDI' },
-  { id: 16, name: 'BMW' },
+  { id: 111, name: 'TOYOTA' },
+  { id: 3137, name: 'TOYOTA (FAW)' },
 ]
-const MODELS = [{ id: 253, name: 'A4 (8D2, B5)', years: '11.1994 - 09.2001' }]
+
+const A4_B5 = { id: 253, name: 'A4 (8D2, B5)', years: '11.1994 - 09.2001' }
+const A4_AVANT = { id: 3485, name: 'A4 Avant (8D5, B5)', years: '11.1994 - 09.2001' }
+const A4_B6 = { id: 4731, name: 'A4 (8E2, B6)', years: '11.2000 - 12.2004' }
+const COROLLA = { id: 4851, name: 'COROLLA (_E12_)', years: '01.2001 - 12.2007' }
+
 const VEHICLES = [
   {
     id: 4618,
@@ -31,18 +37,23 @@ const VEHICLES = [
 
 function route(url: string): Response {
   if (url === '/api/catalog/makes') return Response.json(MAKES)
-  if (url === '/api/catalog/models?makeId=5') return Response.json(MODELS)
+  if (url === '/api/catalog/models?makeId=5') return Response.json([A4_B5, A4_AVANT, A4_B6])
+  if (url === '/api/catalog/models?makeId=111') return Response.json([COROLLA])
+  if (url === '/api/catalog/models?makeId=3137') return Response.json([{ ...COROLLA, id: 9999 }])
   if (url === '/api/catalog/vehicles?modelId=253') return Response.json(VEHICLES)
   return Response.json({ message: 'not found' }, { status: 404 })
 }
 
 function mockCatalog(handler: (url: string) => Response = route) {
-  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(handler(url))))
+  const fetchMock = vi.fn((url: string) => Promise.resolve(handler(url)))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
 }
 
-async function chooseAudiA4(user: ReturnType<typeof userEvent.setup>) {
+async function chooseAudiA4Generation(user: ReturnType<typeof userEvent.setup>) {
   await user.selectOptions(await screen.findByLabelText('Марка авто'), 'AUDI')
-  await user.selectOptions(await screen.findByLabelText('Модель авто'), String(MODELS[0].id))
+  await user.selectOptions(await screen.findByLabelText('Модель авто'), 'A4')
+  await user.click(await screen.findByRole('button', { name: /8D2, B5/ }))
 }
 
 describe('VehiclePicker', () => {
@@ -50,23 +61,71 @@ describe('VehiclePicker', () => {
     vi.unstubAllGlobals()
   })
 
-  it('loads the makes when it appears', async () => {
+  it('lists one entry per brand, not one per regional variant', async () => {
     mockCatalog()
     render(<VehiclePicker onSelect={() => {}} onUnavailable={() => {}} />)
 
     expect(await screen.findByRole('option', { name: 'AUDI' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'BMW' })).toBeInTheDocument()
+    expect(screen.getAllByRole('option', { name: 'TOYOTA' })).toHaveLength(1)
+    expect(screen.queryByRole('option', { name: 'TOYOTA (FAW)' })).not.toBeInTheDocument()
   })
 
-  it('loads models after a make is chosen and vehicles after a model', async () => {
+  it('lists one model per family, whatever its generations and bodies', async () => {
     mockCatalog()
     const user = userEvent.setup()
     render(<VehiclePicker onSelect={() => {}} onUnavailable={() => {}} />)
 
-    await chooseAudiA4(user)
+    await user.selectOptions(await screen.findByLabelText('Марка авто'), 'AUDI')
+
+    const modelSelect = await screen.findByLabelText('Модель авто')
+    expect(modelSelect).toHaveTextContent('A4')
+    expect(screen.getAllByRole('option', { name: 'A4' })).toHaveLength(1)
+  })
+
+  it('loads the models of every regional variant of the chosen brand', async () => {
+    const fetchMock = mockCatalog()
+    const user = userEvent.setup()
+    render(<VehiclePicker onSelect={() => {}} onUnavailable={() => {}} />)
+
+    await user.selectOptions(await screen.findByLabelText('Марка авто'), 'TOYOTA')
+    await screen.findByLabelText('Модель авто')
+
+    const urls = fetchMock.mock.calls.map(([url]) => url)
+    expect(urls).toContain('/api/catalog/models?makeId=111')
+    expect(urls).toContain('/api/catalog/models?makeId=3137')
+  })
+
+  it('offers the generations of the chosen model as buttons, newest first', async () => {
+    mockCatalog()
+    const user = userEvent.setup()
+    render(<VehiclePicker onSelect={() => {}} onUnavailable={() => {}} />)
+    await user.selectOptions(await screen.findByLabelText('Марка авто'), 'AUDI')
+    await user.selectOptions(await screen.findByLabelText('Модель авто'), 'A4')
+
+    const buttons = await screen.findAllByRole('button', { name: /B[56]/ })
+
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      expect.stringContaining('8E2, B6'),
+      expect.stringContaining('8D2, B5'),
+      expect.stringContaining('Avant'),
+    ])
+  })
+
+  it('loads the modifications only after a generation is chosen', async () => {
+    const fetchMock = mockCatalog()
+    const user = userEvent.setup()
+    render(<VehiclePicker onSelect={() => {}} onUnavailable={() => {}} />)
+    await user.selectOptions(await screen.findByLabelText('Марка авто'), 'AUDI')
+    await user.selectOptions(await screen.findByLabelText('Модель авто'), 'A4')
+    await screen.findByRole('button', { name: /8D2, B5/ })
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/vehicles'))).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: /8D2, B5/ }))
 
     expect(await screen.findByRole('radio', { name: /1\.9 TDI/ })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /1\.6/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /8D2, B5/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows the registration-document attributes of each modification', async () => {
@@ -74,10 +133,9 @@ describe('VehiclePicker', () => {
     const user = userEvent.setup()
     render(<VehiclePicker onSelect={() => {}} onUnavailable={() => {}} />)
 
-    await chooseAudiA4(user)
+    await chooseAudiA4Generation(user)
 
-    const radio = await screen.findByRole('radio', { name: /1\.9 TDI/ })
-    const label = radio.closest('label')
+    const label = (await screen.findByRole('radio', { name: /1\.9 TDI/ })).closest('label')
     expect(label).toHaveTextContent('66 кВт')
     expect(label).toHaveTextContent('1896 см³')
     expect(label).toHaveTextContent('Дизель')
@@ -85,18 +143,18 @@ describe('VehiclePicker', () => {
     expect(label).toHaveTextContent('01.1995 - 11.2000')
   })
 
-  it('reports the chosen vehicle with its make and model', async () => {
+  it('reports the chosen vehicle with its real make and model', async () => {
     mockCatalog()
     const onSelect = vi.fn()
     const user = userEvent.setup()
     render(<VehiclePicker onSelect={onSelect} onUnavailable={() => {}} />)
 
-    await chooseAudiA4(user)
+    await chooseAudiA4Generation(user)
     await user.click(await screen.findByRole('radio', { name: /1\.9 TDI/ }))
 
     expect(onSelect).toHaveBeenLastCalledWith({
       make: MAKES[0],
-      model: MODELS[0],
+      model: A4_B5,
       vehicle: VEHICLES[0],
     })
   })
@@ -105,7 +163,7 @@ describe('VehiclePicker', () => {
     mockCatalog()
     const user = userEvent.setup()
     render(<VehiclePicker onSelect={() => {}} onUnavailable={() => {}} />)
-    await chooseAudiA4(user)
+    await chooseAudiA4Generation(user)
     await screen.findByRole('radio', { name: /1\.9 TDI/ })
 
     await user.type(screen.getByLabelText('Фільтр модифікацій'), '74')
@@ -118,7 +176,7 @@ describe('VehiclePicker', () => {
     mockCatalog()
     const user = userEvent.setup()
     render(<VehiclePicker onSelect={() => {}} onUnavailable={() => {}} />)
-    await chooseAudiA4(user)
+    await chooseAudiA4Generation(user)
     await screen.findByRole('radio', { name: /1\.9 TDI/ })
 
     await user.type(screen.getByLabelText('Фільтр модифікацій'), 'zzz')
@@ -126,16 +184,20 @@ describe('VehiclePicker', () => {
     expect(screen.getByText(/Нічого не підійшло під фільтр/)).toBeInTheDocument()
   })
 
-  it('clears the selection when the make changes', async () => {
+  it('clears the selection when the make, the model or the generation changes', async () => {
     mockCatalog()
     const onSelect = vi.fn()
     const user = userEvent.setup()
     render(<VehiclePicker onSelect={onSelect} onUnavailable={() => {}} />)
-    await chooseAudiA4(user)
+    await chooseAudiA4Generation(user)
+
     await user.click(await screen.findByRole('radio', { name: /1\.9 TDI/ }))
+    await user.click(screen.getByRole('button', { name: /8E2, B6/ }))
+    expect(onSelect).toHaveBeenLastCalledWith(null)
 
-    await user.selectOptions(screen.getByLabelText('Марка авто'), 'BMW')
-
+    await user.click(screen.getByRole('button', { name: /8D2, B5/ }))
+    await user.click(await screen.findByRole('radio', { name: /1\.9 TDI/ }))
+    await user.selectOptions(screen.getByLabelText('Марка авто'), 'TOYOTA')
     expect(onSelect).toHaveBeenLastCalledWith(null)
   })
 

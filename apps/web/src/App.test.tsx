@@ -70,7 +70,8 @@ async function fillManualAndSubmit() {
 
 async function chooseVehicle(user: ReturnType<typeof userEvent.setup>) {
   await user.selectOptions(await screen.findByLabelText('Марка авто'), 'AUDI')
-  await user.selectOptions(await screen.findByLabelText('Модель авто'), String(MODELS[0].id))
+  await user.selectOptions(await screen.findByLabelText('Модель авто'), 'A4')
+  await user.click(await screen.findByRole('button', { name: /8D2, B5/ }))
   await user.click(await screen.findByRole('radio', { name: /1\.9 TDI/ }))
 }
 

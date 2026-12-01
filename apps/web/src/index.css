@@ -402,6 +402,54 @@ body {
   outline-offset: 2px;
 }
 
+.picker__generations {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.picker__generations legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.generations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.generation {
+  padding: 7px 11px;
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--ink);
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.generation:hover {
+  border-color: var(--accent);
+}
+
+.generation:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.generation--active {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 .picker__vehicles {
   display: grid;
   gap: 8px;

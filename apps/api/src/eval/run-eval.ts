@@ -8,7 +8,10 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { LookupRequest } from '../agent/lookup.types.js';
 import { PartsLookupAgent } from '../agent/parts-lookup.agent.js';
-import type { CatalogSource, CatalogVehicle } from '../catalog/catalog.types.js';
+import type {
+  CatalogSource,
+  CatalogVehicle,
+} from '../catalog/catalog.types.js';
 import { MysqlExecutor } from '../catalog/mysql-executor.js';
 import { TecDocSqlSource } from '../catalog/tecdoc-sql.source.js';
 import { loadAppConfig } from '../config/app-config.js';
@@ -50,8 +53,15 @@ const PARTS: readonly PartSpec[] = [
 ];
 
 function engineOf(vehicle: CatalogVehicle, prefix: string): string {
-  const rest = vehicle.name.startsWith(prefix) ? vehicle.name.slice(prefix.length) : vehicle.name;
-  return rest.trim().split(/\s+/).filter(Boolean).slice(0, ENGINE_WORDS).join(' ');
+  const rest = vehicle.name.startsWith(prefix)
+    ? vehicle.name.slice(prefix.length)
+    : vehicle.name;
+  return rest
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, ENGINE_WORDS)
+    .join(' ');
 }
 
 async function buildRequest(
@@ -66,8 +76,10 @@ async function buildRequest(
   ]);
   const make = makes.find((item) => item.id === spec.makeId);
   const model = models.find((item) => item.id === spec.modelId);
-  const vehicle = vehicles.find((item) => spec.vehicle.test(item.name)) ?? vehicles[0];
-  if (!make || !model || !vehicle) throw new Error(`Catalog has no match for model ${spec.modelId}`);
+  const vehicle =
+    vehicles.find((item) => spec.vehicle.test(item.name)) ?? vehicles[0];
+  if (!make || !model || !vehicle)
+    throw new Error(`Catalog has no match for model ${spec.modelId}`);
 
   const engine = engineOf(vehicle, `${make.name} ${model.name}`);
   return {
@@ -86,7 +98,11 @@ async function buildRequest(
   };
 }
 
-async function mapPool<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+async function mapPool<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
   const results = Array.from<R>({ length: items.length });
   let next = 0;
   const worker = async () => {
@@ -97,7 +113,9 @@ async function mapPool<T, R>(items: readonly T[], limit: number, work: (item: T)
       results[index] = await work(items[index]);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker),
+  );
   return results;
 }
 
@@ -111,7 +129,9 @@ async function main(): Promise<void> {
 
   const config = loadAppConfig(process.env);
   if (!config.catalog || !config.search.tavilyApiKey) {
-    throw new Error('The evaluation needs the catalog database and TAVILY_API_KEY in .env');
+    throw new Error(
+      'The evaluation needs the catalog database and TAVILY_API_KEY in .env',
+    );
   }
 
   const executor = new MysqlExecutor(config.catalog);
@@ -125,37 +145,67 @@ async function main(): Promise<void> {
 
   try {
     const scenarios = await Promise.all(
-      VEHICLES.flatMap((vehicle) => PARTS.map((part) => buildRequest(catalog, vehicle, part))),
+      VEHICLES.flatMap((vehicle) =>
+        PARTS.map((part) => buildRequest(catalog, vehicle, part)),
+      ),
     );
-    console.log(`Running ${scenarios.length} scenarios, ${CONCURRENCY} at a time...`);
+    console.log(
+      `Running ${scenarios.length} scenarios, ${CONCURRENCY} at a time...`,
+    );
 
-    const runs = await mapPool(scenarios, CONCURRENCY, async ({ label, request }): Promise<EvalRun> => {
-      const started = Date.now();
-      try {
-        const outcome = await agent.lookup(request);
-        const run: EvalRun = {
-          label,
-          completed: outcome.completed,
-          candidates: outcome.candidates.map((c) => ({ web: c.verification.status, catalog: c.catalog.status })),
-          searches: outcome.searchesUsed,
-          tokens: outcome.tokens.prompt + outcome.tokens.completion,
-          ms: Date.now() - started,
-        };
-        console.log(`  done: ${label} (${run.candidates.length} candidates)`);
-        return run;
-      } catch (error: unknown) {
-        console.log(`  FAILED: ${label}: ${error instanceof Error ? error.message : 'unknown error'}`);
-        return { label, completed: false, candidates: [], searches: 0, tokens: 0, ms: Date.now() - started };
-      }
-    });
+    const runs = await mapPool(
+      scenarios,
+      CONCURRENCY,
+      async ({ label, request }): Promise<EvalRun> => {
+        const started = Date.now();
+        try {
+          const outcome = await agent.lookup(request);
+          const run: EvalRun = {
+            label,
+            completed: outcome.completed,
+            candidates: outcome.candidates.map((c) => ({
+              web: c.verification.status,
+              catalog: c.catalog.status,
+            })),
+            searches: outcome.searchesUsed,
+            tokens: outcome.tokens.prompt + outcome.tokens.completion,
+            ms: Date.now() - started,
+          };
+          console.log(`  done: ${label} (${run.candidates.length} candidates)`);
+          return run;
+        } catch (error: unknown) {
+          console.log(
+            `  FAILED: ${label}: ${error instanceof Error ? error.message : 'unknown error'}`,
+          );
+          return {
+            label,
+            completed: false,
+            candidates: [],
+            searches: 0,
+            tokens: 0,
+            ms: Date.now() - started,
+          };
+        }
+      },
+    );
 
     const summary = summarize(runs);
-    console.log('\nCandidates by web verdict (rows) and catalog verdict (columns):');
+    console.log(
+      '\nCandidates by web verdict (rows) and catalog verdict (columns):',
+    );
     console.table(summary.matrix);
-    console.log(`runs: ${summary.runs}, completed: ${summary.completedRuns}, candidates: ${summary.candidates}`);
-    console.log(`runs with at least one catalog-confirmed part: ${percent(summary.hitRate)}`);
-    for (const [status, value] of Object.entries(summary.precisionByWebStatus)) {
-      console.log(`web "${status}" candidates the catalog agrees with: ${percent(value)}`);
+    console.log(
+      `runs: ${summary.runs}, completed: ${summary.completedRuns}, candidates: ${summary.candidates}`,
+    );
+    console.log(
+      `runs with at least one catalog-confirmed part: ${percent(summary.hitRate)}`,
+    );
+    for (const [status, value] of Object.entries(
+      summary.precisionByWebStatus,
+    )) {
+      console.log(
+        `web "${status}" candidates the catalog agrees with: ${percent(value)}`,
+      );
     }
     console.log(
       `average per run: ${summary.avgSearches?.toFixed(1)} searches, ${Math.round(summary.avgTokens ?? 0)} tokens, ${summary.avgSeconds?.toFixed(0)} s`,
@@ -163,7 +213,10 @@ async function main(): Promise<void> {
 
     const outDir = resolve(ROOT, 'apps/api/eval-results');
     mkdirSync(outDir, { recursive: true });
-    const file = resolve(outDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    const file = resolve(
+      outDir,
+      `${new Date().toISOString().replace(/[:.]/g, '-')}.json`,
+    );
     writeFileSync(file, JSON.stringify({ summary, runs }, null, 2));
     console.log(`\nSaved ${file}`);
   } finally {

@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CatalogError,
   fetchMakes,
   fetchModels,
   fetchVehicles,
   type CatalogMake,
-  type CatalogModel,
   type CatalogVehicle,
   type VehicleSelection,
 } from '../api/catalog'
+import {
+  groupModels,
+  mergeMakes,
+  type Generation,
+  type ModelEntry,
+} from '../lookup/catalog-groups'
 
 type Props = {
   onSelect: (selection: VehicleSelection | null) => void
@@ -71,10 +76,11 @@ function VehicleOption({
 
 export function VehiclePicker({ onSelect, onUnavailable }: Props) {
   const [makes, setMakes] = useState<CatalogMake[]>([])
-  const [models, setModels] = useState<CatalogModel[]>([])
+  const [entries, setEntries] = useState<ModelEntry[]>([])
   const [vehicles, setVehicles] = useState<CatalogVehicle[]>([])
-  const [makeId, setMakeId] = useState('')
-  const [modelId, setModelId] = useState('')
+  const [brandKey, setBrandKey] = useState('')
+  const [familyKey, setFamilyKey] = useState('')
+  const [generationKey, setGenerationKey] = useState('')
   const [vehicleId, setVehicleId] = useState<number | null>(null)
   const [filter, setFilter] = useState('')
   // The makes load on mount, so the picker starts out loading.
@@ -85,6 +91,11 @@ export function VehiclePicker({ onSelect, onUnavailable }: Props) {
   useEffect(() => {
     onUnavailableRef.current = onUnavailable
   })
+
+  const brands = useMemo(() => mergeMakes(makes), [makes])
+  const families = useMemo(() => groupModels(entries), [entries])
+  const family = families.find((item) => item.key === familyKey)
+  const generation = family?.generations.find((item) => item.key === generationKey)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -102,10 +113,16 @@ export function VehiclePicker({ onSelect, onUnavailable }: Props) {
   }, [])
 
   useEffect(() => {
-    if (makeId === '') return
+    if (brandKey === '') return
+    const brand = brands.find((item) => item.key === brandKey)
+    if (!brand) return
     const controller = new AbortController()
-    fetchModels(Number(makeId), controller.signal)
-      .then(setModels)
+    Promise.all(
+      brand.makes.map(async (make) =>
+        (await fetchModels(make.id, controller.signal)).map((model) => ({ make, model })),
+      ),
+    )
+      .then((lists) => setEntries(lists.flat()))
       .catch((reason: unknown) => {
         if (!isAbort(reason)) setError(messageOf(reason))
       })
@@ -113,12 +130,12 @@ export function VehiclePicker({ onSelect, onUnavailable }: Props) {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [makeId])
+  }, [brandKey, brands])
 
   useEffect(() => {
-    if (modelId === '') return
+    if (generationKey === '') return
     const controller = new AbortController()
-    fetchVehicles(Number(modelId), controller.signal)
+    fetchVehicles(Number(generationKey), controller.signal)
       .then(setVehicles)
       .catch((reason: unknown) => {
         if (!isAbort(reason)) setError(messageOf(reason))
@@ -127,36 +144,43 @@ export function VehiclePicker({ onSelect, onUnavailable }: Props) {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [modelId])
+  }, [generationKey])
 
-  const handleMake = (value: string) => {
-    setMakeId(value)
-    setModelId('')
-    setModels([])
+  const clearBelow = (level: 'brand' | 'family' | 'generation') => {
+    if (level === 'brand') {
+      setEntries([])
+      setFamilyKey('')
+    }
+    if (level !== 'generation') setGenerationKey('')
     setVehicles([])
     setVehicleId(null)
     setFilter('')
     setError(null)
-    setLoading(value !== '')
     onSelect(null)
   }
 
-  const handleModel = (value: string) => {
-    setModelId(value)
-    setVehicles([])
-    setVehicleId(null)
-    setFilter('')
-    setError(null)
+  const handleBrand = (value: string) => {
+    clearBelow('brand')
+    setBrandKey(value)
     setLoading(value !== '')
-    onSelect(null)
+  }
+
+  const handleFamily = (value: string) => {
+    clearBelow('family')
+    setFamilyKey(value)
+    setLoading(false)
+  }
+
+  const handleGeneration = (item: Generation) => {
+    clearBelow('generation')
+    setGenerationKey(item.key)
+    setLoading(true)
   }
 
   const handleVehicle = (vehicle: CatalogVehicle) => {
-    const make = makes.find((item) => String(item.id) === makeId)
-    const model = models.find((item) => String(item.id) === modelId)
-    if (!make || !model) return
+    if (!generation) return
     setVehicleId(vehicle.id)
-    onSelect({ make, model, vehicle })
+    onSelect({ make: generation.make, model: generation.model, vehicle })
   }
 
   const needle = filter.trim().toLowerCase()
@@ -168,28 +192,47 @@ export function VehiclePicker({ onSelect, onUnavailable }: Props) {
 
       <label className="picker__field">
         Марка авто
-        <select value={makeId} onChange={(event) => handleMake(event.target.value)}>
+        <select value={brandKey} onChange={(event) => handleBrand(event.target.value)}>
           <option value="">Оберіть марку</option>
-          {makes.map((make) => (
-            <option key={make.id} value={make.id}>
-              {make.name}
+          {brands.map((brand) => (
+            <option key={brand.key} value={brand.key}>
+              {brand.name}
             </option>
           ))}
         </select>
       </label>
 
-      {models.length > 0 ? (
+      {families.length > 0 ? (
         <label className="picker__field">
           Модель авто
-          <select value={modelId} onChange={(event) => handleModel(event.target.value)}>
+          <select value={familyKey} onChange={(event) => handleFamily(event.target.value)}>
             <option value="">Оберіть модель</option>
-            {models.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.name} ({model.years})
+            {families.map((item) => (
+              <option key={item.key} value={item.key}>
+                {item.name}
               </option>
             ))}
           </select>
         </label>
+      ) : null}
+
+      {family ? (
+        <fieldset className="picker__generations">
+          <legend>Покоління</legend>
+          <div className="generations">
+            {family.generations.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={`generation${item.key === generationKey ? ' generation--active' : ''}`}
+                aria-pressed={item.key === generationKey}
+                onClick={() => handleGeneration(item)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
       ) : null}
 
       {vehicles.length > 0 ? (

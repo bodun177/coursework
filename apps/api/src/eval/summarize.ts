@@ -37,7 +37,11 @@ export interface EvalSummary {
   readonly avgSeconds: number | null;
 }
 
-const WEB_STATUSES: readonly VerificationStatus[] = ['confirmed', 'single_source', 'unverified'];
+const WEB_STATUSES: readonly VerificationStatus[] = [
+  'confirmed',
+  'single_source',
+  'unverified',
+];
 const CATALOG_STATUSES: readonly CatalogStatus[] = [
   'fits',
   'does_not_fit',
@@ -46,8 +50,11 @@ const CATALOG_STATUSES: readonly CatalogStatus[] = [
 ];
 
 function emptyMatrix(): Matrix {
-  const row = () => Object.fromEntries(CATALOG_STATUSES.map((status) => [status, 0]));
-  return Object.fromEntries(WEB_STATUSES.map((status) => [status, row()])) as Matrix;
+  const row = () =>
+    Object.fromEntries(CATALOG_STATUSES.map((status) => [status, 0]));
+  return Object.fromEntries(
+    WEB_STATUSES.map((status) => [status, row()]),
+  ) as Matrix;
 }
 
 function average(values: readonly number[]): number | null {
@@ -69,7 +76,9 @@ export function summarize(runs: readonly EvalRun[]): EvalSummary {
     }
   }
 
-  const hits = runs.filter((run) => run.candidates.some((c) => c.catalog === 'fits')).length;
+  const hits = runs.filter((run) =>
+    run.candidates.some((c) => c.catalog === 'fits'),
+  ).length;
   const seconds = average(runs.map((run) => run.ms));
 
   return {

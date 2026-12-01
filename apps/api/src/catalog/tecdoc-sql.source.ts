@@ -293,7 +293,10 @@ export class TecDocSqlSource implements CatalogSource {
   ): Promise<Map<string, string[]>> {
     const pairs = articles.map(() => '(?, ?)').join(', ');
     const params = [
-      ...articles.flatMap((article) => [article.supplierId, article.articleNumber]),
+      ...articles.flatMap((article) => [
+        article.supplierId,
+        article.articleNumber,
+      ]),
       vehicleId,
     ];
     const rows = await this.executor.query(
